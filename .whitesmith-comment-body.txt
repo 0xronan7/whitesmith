@@ -1,0 +1,10 @@
+I see that the task do not mention ability for the agent to do auto-work based solely on the issue phrasing
+
+would this be a bad idea or maybe we could add a arg to --auto-work so it could be never, always, triggerd or ai
+
+never means it will never do auto-work
+always means it will always do
+triggered means it need to be triggered by a string
+ai means it will be triggered by a string or by the content of the issue
+
+default should be triggered
