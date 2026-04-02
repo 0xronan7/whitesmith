@@ -43,9 +43,11 @@ The cleanest approach is to add a new method `autoWork(issue: Issue)` to the `Or
 
 ### Changes to `src/orchestrator.ts`
 
-1. **Import** `isAutoWork` from `./auto-work.js`.
+1. **Import** `isAutoWork` from `./auto-work.js` and `buildAutoWorkDecisionPrompt` from `./ai-decider.js`.
 
-2. **Modify `run()` loop** — when the action is `investigate` and `isAutoWork(this.config, action.issue)` is true, call `this.autoWork(action.issue)` instead of `this.investigate(action.issue)`.
+2. **Create an `aiDecider` callback** in the orchestrator that uses the configured agent/provider to evaluate whether an issue should be auto-worked. This callback sends the prompt from `buildAutoWorkDecisionPrompt()` to the AI and parses the YES/NO response.
+
+3. **Modify `run()` loop** — when the action is `investigate` and `await isAutoWork(this.config, action.issue, this.aiDecider)` is true, call `this.autoWork(action.issue)` instead of `this.investigate(action.issue)`. Note that `isAutoWork` is now async.
 
 3. **New method `autoWork(issue: Issue)`**:
 
@@ -53,6 +55,7 @@ The cleanest approach is to add a new method `autoWork(issue: Issue)` to the `Or
 private async autoWork(issue: Issue): Promise<void> {
   console.log(`Auto-working issue #${issue.number}: ${issue.title}`);
 
+  // Note: isAutoWork() has already been checked by the caller (run loop)
   // Label as investigating during task generation
   await this.issues.addLabel(issue.number, LABELS.INVESTIGATING);
 
@@ -129,6 +132,25 @@ To write the task files onto the implementation branch, read the task file conte
 ### Changes to `src/prompts.ts`
 
 No changes needed — the existing `buildImplementPrompt` and `buildInvestigatePrompt` work as-is.
+
+### Wiring up the `aiDecider`
+
+The orchestrator should create the `aiDecider` callback that's passed to `isAutoWork()` for `ai` mode:
+
+```ts
+private aiDecider = async (issue: Issue): Promise<boolean> => {
+  const prompt = buildAutoWorkDecisionPrompt(issue);
+  const { exitCode, stdout } = await this.agent.run({
+    prompt,
+    workDir: this.config.workDir,
+    logFile: this.config.logFile,
+  });
+  if (exitCode !== 0) return false; // On failure, default to task-proposal flow
+  return stdout.trim().toUpperCase().startsWith('YES');
+};
+```
+
+Alternatively, if the agent harness doesn't easily return stdout, the AI could write the decision to a temp file that the orchestrator reads. The exact mechanism depends on the harness interface.
 
 ### Label flow for auto-work
 
